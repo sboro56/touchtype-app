@@ -1,0 +1,112 @@
+<!doctype html><html lang=en><meta charset=utf-8><meta name=viewport content="width=device-width, initial-scale=1"><title>TouchType • Practice</title>
+<style>
+*{box-sizing:border-box}body{background:#f5f5ee;color:#193d36;font:16px system-ui;margin:0}main{max-width:850px;margin:auto;padding:4vh 4%}header,nav,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}strong{font-size:23px;letter-spacing:-1px}strong:before{content:'⌨';background:#16483e;color:#dfff98;padding:3px 8px;border-radius:10px;margin-right:10px}button,select{font:inherit;border:1px solid #ced7cf;border-radius:12px;padding:10px;background:white;color:inherit;cursor:pointer}h1{font-size:clamp(26px,4vw,42px);letter-spacing:-1.5px;margin:4vh 0 8px}p{line-height:1.55;margin:8px 0 20px}section{background:white;border-radius:22px;padding:24px;box-shadow:0 5px 20px #173c3310}nav,footer{font-size:14px}progress{width:100%;accent-color:#19735b;height:9px;margin:14px 0}#line{font:clamp(22px,4vw,34px)/1.7 monospace;letter-spacing:2px;color:#63736e;white-space:pre-wrap;overflow-wrap:anywhere}i{font-style:normal;border-radius:5px}.done{color:#137456;background:#e6f7ec}.now{background:#d2fa85;color:#123c2e;border-bottom:3px solid}.bad{background:#ffd6ce;color:#a23222}#hint{text-align:center;font-weight:650;margin:20px 0}#board div{display:flex;justify-content:center;gap:1%;margin:1% auto}kbd{width:9%;text-align:center;background:white;border-radius:9px;box-shadow:0 3px #d2d9d0;font:bold clamp(13px,2vw,19px) system-ui;padding:1.6% 0}kbd.on,#next{background:#16483e;color:#deff93}kbd.home{text-decoration:underline;text-underline-offset:5px}footer{margin-top:26px}input{accent-color:#16483e}
+
+#progress{margin-top:25px;padding:20px}
+#progress h2{font-size:20px;margin:0}
+#progress p{font-size:14px;margin:8px 0}
+table{width:100%;border-collapse:collapse;font-size:14px}
+td,th{text-align:right;padding:10px 3px;border-top:1px solid #e6eee8}
+td:first-child,th:first-child{text-align:left}
+#storage{color:#63736e}
+</style>
+<main><header><strong>TouchType</strong><select id="lesson" aria-label="Lesson"></select></header>
+<h1>Keep your eyes on the screen.</h1>
+<p id="tip"></p>
+<section><nav><b id="count"></b><span id="stats"></span><button id="reset">↻ Restart</button></nav>
+<progress id="bar" value="0"></progress><div id="line"></div></section>
+<div id="hint" role="status"></div><div id="board"></div>
+<footer><label><input type="checkbox" id="hide"> Hide keyboard and finger hints</label><button id="next" hidden>Next lesson →</button></footer>
+
+<section id="progress">
+<header><h2>Your progress</h2><button id="clear" hidden>Clear history</button></header>
+<p id="summary"></p>
+<table id="results" hidden>
+<caption>Latest attempts for this lesson</caption>
+<thead><tr><th>When</th><th>WPM</th><th>Accuracy</th></tr></thead>
+<tbody id="rows"></tbody></table>
+<p id="storage"></p>
+</section></main>
+<script>
+const $=id=>document.getElementById(id), lessons=[
+['Find F and J','ff jj fj jf ff jj jf fj fj jf'],
+['Home row','asdf jkl; fdsa ;lkj ask dad sad lad fall flask'],
+['Reach G and H','fgf jhj glad has half flag dash glass hall'],
+['Top row','frf juj ded kik sws lol aqa ;p; ftf jyj'],
+['Top row words','quiet water light fresh yellow paper right'],
+['Bottom row','aza sxs dcd fvf fbf jnj jmj mix zoom cave'],
+['Everyday words','bring back my very cozy jacket next week'],
+['Full alphabet','the quick brown fox jumps over the lazy dog']
+], fingers=['Left little finger','Left ring finger','Left middle finger','Left index finger','Right index finger','Right middle finger','Right ring finger','Right little finger','Either thumb'],groups=['qaz','wsx','edc','rfvtgb','yhnujm','ik,','ol.','p;/',' '],keys={};
+lessons.forEach(([name],i)=>$('lesson').add(new Option((i+1)+' · '+name,i)));
+for(const row of ['qwertyuiop','asdfghjkl;','zxcvbnm,./',' ']){
+let div=$('board').appendChild(document.createElement('div'));
+for(const c of row){let k=keys[c]=div.appendChild(document.createElement('kbd'));k.textContent=c===' '?'Space':c.toUpperCase();if(c===' ')k.style.width='48%';if('fj'.includes(c))k.className='home'}}
+let phrase,pos,tries,start,wrong,index;
+
+const storageKey='touchtype.results.v1';
+let records=[], temporary=false;
+try {
+  const saved=JSON.parse(localStorage.getItem(storageKey)||'[]');
+  if(!Array.isArray(saved)) throw Error();
+  records=saved.filter(r=>r && lessons[r.lesson] && [r.time,r.speed,r.accuracy].every(Number.isFinite));
+} catch { temporary=true }
+
+function saveProgress(){
+  if(!temporary){
+    try { localStorage.setItem(storageKey,JSON.stringify(records)) }
+    catch { temporary=true }
+  }
+  showProgress();
+}
+
+function showProgress(){
+  const attempts=records.filter(r=>r.lesson===index);
+  const best=attempts.reduce((max,r)=>Math.max(max,r.speed),0);
+  $('summary').textContent=records.length+' completed overall · '+lessons[index][0]+
+    (attempts.length?' · Attempts '+attempts.length+' · Best '+best+' WPM':' · Finish this lesson to see your first result.');
+  $('clear').hidden=!records.length;
+  $('results').hidden=!attempts.length;
+  $('rows').replaceChildren();
+  for(const result of attempts.slice(-5).reverse()){
+    const row=document.createElement('tr');
+    const date=new Date(result.time).toLocaleString(undefined,{dateStyle:'short',timeStyle:'short'});
+    for(const value of [date,result.speed,result.accuracy+'%']){
+      const cell=document.createElement('td');
+      cell.textContent=value;
+      row.appendChild(cell);
+    }
+    $('rows').appendChild(row);
+  }
+  $('storage').textContent=temporary?'Storage unavailable. New results last only until you reload.':'Saved in this browser only. Select a lesson to see its results.';
+}
+
+$('clear').onclick=()=>{
+  $('clear').blur();
+  if(!confirm('Delete all saved attempts for every lesson in this browser?')) return;
+  try { localStorage.removeItem(storageKey); temporary=false }
+  catch { alert('Could not clear browser storage.'); return }
+  records=[];
+  showProgress();
+};
+
+function reset(){index=+$('lesson').value;phrase=lessons[index][1];pos=tries=start=0;wrong=false;$('lesson').blur();$('tip').textContent='Feel the bumps on F and J with your index fingers. Rest your fingers on ASDF and JKL; and your thumbs over Space. Type the highlighted character.';$('bar').max=phrase.length;showProgress();render()}
+function render(completed=false){
+let c=phrase[pos],end=!c;
+const speed=end?Math.round(pos*12000/Math.max(1,performance.now()-start)):0;
+const accuracy=tries?Math.round(pos/tries*100):0;
+if(completed && end){
+  records.push({lesson:index,time:Date.now(),speed,accuracy});
+  saveProgress();
+}
+$('count').textContent=pos+' / '+phrase.length+' characters';
+$('stats').textContent=(tries?accuracy+'%':'—')+' accuracy  ·  '+(end?speed:'—')+' WPM';
+$('bar').value=pos;$('line').replaceChildren();
+[...phrase].forEach((ch,i)=>{let s=$('line').appendChild(document.createElement('i'));s.textContent=ch===' '&&i===pos?'␣':ch;s.className=i<pos?'done':i===pos?wrong?'now bad':'now':''});
+Object.entries(keys).forEach(([ch,k])=>k.classList.toggle('on',ch===c));
+$('hint').textContent=end?'Lesson complete! '+(tries===pos?'Perfect accuracy.':'Try again for 100% accuracy.'):(wrong?'Try again · ':'')+($('hide').checked?'Keep your eyes on the text':(c===' '?'Space':c.toUpperCase())+' · '+fingers[groups.findIndex(g=>g.includes(c))]);
+$('next').hidden=!end;$('next').textContent=index===lessons.length-1?'Start over ↻':'Next lesson →'}
+$('lesson').onchange=reset;$('reset').onclick=()=>{$('reset').blur();reset()};$('next').onclick=()=>{$('lesson').value=(index+1)%lessons.length;reset()};
+$('hide').onchange=()=>{$('board').hidden=$('hide').checked;$('hide').blur();if(pos<phrase.length)render()};
+document.addEventListener('keydown',e=>{if(e.ctrlKey||e.metaKey||e.altKey||e.key.length!==1||e.target.tagName==='SELECT'||pos===phrase.length)return;e.preventDefault();if(e.repeat)return;if(!tries)start=performance.now();tries++;wrong=e.key!==phrase[pos];if(!wrong)pos++;render(pos===phrase.length)});reset()
+</script></html>
